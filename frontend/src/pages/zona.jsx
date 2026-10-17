@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Layout from "../components/Layout";
-
+import { Link } from "react-router-dom";
 function ZoneSelector() {
   const [selectedZone, setSelectedZone] = useState("chimbote");
 
@@ -136,13 +136,13 @@ function ZoneSelector() {
             </div>
 
             {/* Botón de acción */}
-            <button
-              className="w-full bg-[#1b62cc] hover:bg-[#154fa8] text-white font-semibold py-3 px-6 rounded-xl transition duration-150 shadow-md shadow-blue-500/20 flex items-center justify-center space-x-2 text-sm cursor-pointer"
-              type="submit"
+                        <Link
+            to="/inicio"
+            className="w-full bg-[#1b62cc] hover:bg-[#154fa8] text-white font-semibold py-3 px-6 rounded-xl transition duration-150 shadow-md shadow-blue-500/20 flex items-center justify-center space-x-2 text-sm cursor-pointer"
             >
-              <span>Continuar al inicio</span>
-              <span className="text-base leading-none">→</span>
-            </button>
+            <span>Continuar al inicio</span>
+            <span className="text-base leading-none">→</span>
+            </Link>
           </form>
 
         </div>

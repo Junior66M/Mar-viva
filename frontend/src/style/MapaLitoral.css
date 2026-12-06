@@ -1,0 +1,57 @@
+/* Contenedor principal del mapa */
+.mapa-litoral-contenedor {
+  height: 470px;
+  width: 100%;
+  z-index: 0;
+  background-color: #e2e8f0;
+}
+
+/* Etiquetas con el nombre de cada puerto o caleta */
+.leaflet-tooltip.dicapi-port-label {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: #0f172a;
+  font-family: "Lato", sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 6px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+  white-space: nowrap;
+}
+
+/* Oculta la flechita por defecto del tooltip de Leaflet */
+.leaflet-tooltip.dicapi-port-label::before {
+  display: none;
+}
+
+/* Popup al hacer clic en un puerto o caleta */
+.leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+  border: 1px solid #e2e8f0;
+}
+
+.leaflet-popup-content {
+  margin: 10px 12px;
+}
+
+/* Controles de zoom (+ / -) estilo limpio */
+.leaflet-control-zoom {
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #f1f5f9 !important;
+  color: #0369a1 !important;
+}

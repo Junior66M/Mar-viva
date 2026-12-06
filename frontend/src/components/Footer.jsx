@@ -12,7 +12,7 @@ function Footer() {
             </svg>
           </div>
           <div>
-            <span className="footer-name">MarViva Chimbote</span> © 2024. Todos los
+            <span className="footer-name">MarViva Perú</span> © 2026. Todos los
             derechos reservados.
           </div>
         </div>

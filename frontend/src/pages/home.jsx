@@ -1,182 +1,281 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import Layout from "../components/Layout";
+import React from "react";
+import Header from "../components/Header";
+import Footer from "../components/Footer";
+import playaCLima from "../img/playa-clima.jpg";
+import estadomarPuertos from '../img/estadomar-puertos.jpg';
+import temporadaPesca from '../img/temporada-pesca.jpg';
+import portadaHom from '../img/portada-hom.jpg';
+import "../style/global.css";
+import { Link } from "react-router-dom";
 
-export default function Portada({ onEnter }) {
-  const [isLifted, setIsLifted] = useState(false);
-
-  const handleEnter = () => {
-    setIsLifted(true);
-    if (onEnter) onEnter(); // Función opcional para redirigir/cambiar de vista
-  };
-
+function App() {
   return (
-    <div className="relative min-h-screen bg-[#040d1a] text-slate-100 font-sans antialiased overflow-hidden select-none">
-      {/* Estilos dinámicos para animaciones */}
-      <style>{`
-        @keyframes pulseGlow {
-          0%, 100% { opacity: 0.4; transform: scale(1); }
-          50% { opacity: 0.8; transform: scale(1.08); }
-        }
-        @keyframes subtleDrift {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
-        }
-        .wave-bg {
-          background: radial-gradient(circle at 50% 30%, #0d2847 0%, #071526 60%, #030a14 100%);
-        }
-        .hero-glow {
-          position: absolute;
-          width: 700px;
-          height: 700px;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(14, 165, 233, 0.22) 0%, rgba(37, 99, 235, 0.08) 50%, transparent 70%);
-          filter: blur(40px);
-          animation: pulseGlow 6s ease-in-out infinite;
-          pointer-events: none;
-        }
-        .shimmer-badge {
-          background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.18), rgba(255,255,255,0.06));
-          background-size: 200% 100%;
-          animation: subtleDrift 4s ease infinite;
-        }
-        .cover-curtain {
-          transition: transform 0.85s cubic-bezier(0.77, 0, 0.175, 1), opacity 0.6s ease;
-          will-change: transform, opacity;
-        }
-        .curtain-lifted {
-          transform: translateY(-100%);
-          opacity: 0.95;
-          pointer-events: none;
-        }
-      `}</style>
+    <div className="bg-light-surface text-light-on-surface font-body min-h-screen flex flex-col">
 
-      {/* PANTALLA DE PORTADA PRINCIPAL */}
-      <section
-        id="cover-overlay"
-        className={`cover-curtain fixed inset-0 z-50 wave-bg flex flex-col justify-between items-center px-6 py-8 cursor-pointer overflow-hidden ${
-          isLifted ? 'curtain-lifted' : ''
-        }`}
-        onClick={handleEnter}
-        title="Haz clic para ingresar"
-      >
-        {/* Efectos luminosos de fondo */}
-        <div className="hero-glow top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-cyan-600/10 rounded-full blur-3xl pointer-events-none"></div>
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl pointer-events-none"></div>
+      <Header />
 
-        {/* Indicadores / Badges superiores (Sin cabecera de navegación) */}
-        <div className="w-full max-w-6xl flex justify-between items-center relative z-10 pt-2">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 p-0.5 shadow-lg shadow-cyan-500/20">
-              <div className="w-full h-full bg-[#07172b] rounded-[14px] flex items-center justify-center text-cyan-400 text-xl">
-                <i className="fa-solid fa-water"></i>
+     
+      <main className="flex-1 flex flex-col">
+        <section className="bg-light-primary text-on-nav">
+          <div className="max-w-7xl mx-auto px-page-margin py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+            <div className="lg:col-span-7 flex flex-col items-start gap-gutter-md">
+
+              <span className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-nav-bg border border-accent-cyan text-accent-cyan">
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  sensors
+                </span>
+                <span className="font-label text-label-sm uppercase">
+                  Tu portal náutico y meteorológico en tiempo real
+                </span>
+              </span>
+
+              <h1 className="font-headline text-display-lg-mobile md:text-display-lg text-on-nav text-balance">
+                El pulso del mar en tus manos,{" "}
+                <span className="text-accent-cyan">
+                  antes de zarpar.
+                </span>
+              </h1>
+
+              <p className="font-body text-body-ml text-on-nav-muted max-w-prose text-pretty">
+                Monitorea el oleaje, vientos, pronóstico del clima 
+              </p>
+
+              <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
+
+
               </div>
             </div>
-            <div>
-              <span class="text-lg font-black tracking-wider text-white">MARVIVA</span>
-              <span className="text-xs font-semibold text-cyan-400 block -mt-1 tracking-widest uppercase">Chimbote</span>
+
+
+            <div className="lg:col-span-5">
+              <article className="bg-light-surface-container text-light-on-surface rounded-lg overflow-hidden shadow-md border border-light-outline-variant">
+
+                <div className="relative h-64 w-full">
+                  
+                  <img
+                src={portadaHom}
+                alt="Portada de inicio"
+                className="w-full h-full object-cover"
+              />
+
+                  <div className="absolute top-3 left-3 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-status-open-bg text-on-status-open-bg border border-status-open">
+                    <span className="w-2 h-2 rounded-full bg-status-open shrink-0" aria-hidden="true"></span>
+                    <span className="font-label text-label-sm">
+                      
+                    </span>
+                  </div>
+                </div>
+
+               
+              </article>
             </div>
+
+          </div>
+        </section>
+
+        {/* Main Modules */}
+        <section className="max-w-7xl w-full mx-auto px-page-margin py-gutter-xl flex flex-col gap-gutter-lg">
+
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-sm">
+
+            <div>
+              <span className="font-label text-label-sm uppercase text-light-secondary">
+                Módulos principales
+              </span>
+
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                Todo lo que necesitas antes de salir a faenar
+              </h2>
+            </div>
+
+            <span className="font-body text-body-sm text-light-on-surface-muted">
+              Datos actualizados de DICAPI, IMARPE y PRODUCE
+            </span>
+
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-sky-200/80">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
-              <i className="fa-solid fa-location-dot text-cyan-400"></i> Bahía El Ferrol · Coishco · Nuevo Chimbote
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono text-[11px] flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> V.2026
-            </span>
-          </div>
-        </div>
+          {/* Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
 
-        {/* Contenido Central Hero */}
-        <div className="relative z-10 max-w-4xl text-center flex flex-col items-center my-auto py-6">
-          <div className="shimmer-badge px-4 py-1.5 rounded-full border border-cyan-400/30 text-cyan-300 text-xs font-medium tracking-wide flex items-center gap-2 mb-6 backdrop-blur-md shadow-lg shadow-cyan-950/50">
-            <i className="fa-solid fa-compass text-cyan-400 animate-spin" style={{ animationDuration: '12s' }}></i>
-            <span>Tu portal náutico y meteorológico en tiempo real</span>
-          </div>
+            {/* Card 1: Estado del Mar */}
+            <article className="h-full bg-light-surface-container border border-light-outline-variant rounded-md overflow-hidden shadow-sm flex flex-col">
 
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.1] mb-5 text-white">
-            El pulso del mar en tus manos, <br />
-            <span className="bg-gradient-to-r from-cyan-300 via-sky-400 to-blue-500 bg-clip-text text-transparent">
-              antes de zarpar.
-            </span>
-          </h1>
+              <div className="relative h-48 w-full shrink-0">
 
-          <p className="text-base sm:text-lg text-slate-300/90 max-w-2xl leading-relaxed mb-8 font-light">
-            Monitorea el oleaje, vientos, pronóstico del clima y el estado oficial de la temporada de pesca con datos validados de{' '}
-            <span className="text-cyan-300 font-medium">IMARPE</span> y <span className="text-cyan-300 font-medium">PRODUCE</span>.
-          </p>
+                <img
+                    src={estadomarPuertos}
+                    alt="Estado del mar en los puertos"
+                    className="w-full h-full object-cover"
+                  />
+
+                <span className="absolute bottom-3 left-3 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-status-open-bg text-on-status-open-bg border border-status-open">
+                  <span className="w-2 h-2 rounded-full bg-status-open shrink-0" aria-hidden="true"></span>
+                  <span className="font-label text-label-sm">
+                    128 puertos abiertos
+                  </span>
+                </span>
+
+              </div>
+
+              <div className="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+
+                <div className="flex flex-col gap-gutter-xs">
+
+                  <div className="flex items-center gap-gutter-xs text-light-secondary">
+                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                      waves
+                    </span>
+
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      Estado del Mar y Puertos
+                    </h3>
+                  </div>
+
+                  <p className="font-body text-body-md text-light-on-surface-muted text-pretty">
+                    Consulta qué caletas y terminales están abiertos o con cierre parcial según los avisos oficiales de DICAPI.
+                  </p>
+
+                </div>
+
+                <Link
+              to="/estado-mar"
+              className="inline-flex items-center gap-gutter-xs text-light-secondary hover:underline"
+              >
+              <span className="font-label text-label-lg">
+                Explorar puertos
+              </span>
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                chevron_right
+              </span>
+            </Link>
+
+              </div>
+            </article>
+
+            {/* Card 2: Clima Marino */}
+            <article className="h-full bg-light-surface-container border border-light-outline-variant rounded-md overflow-hidden shadow-sm flex flex-col">
+
+              <div className="relative h-48 w-full shrink-0">
+
+                <img
+                  src={playaCLima}
+                  alt="Cielo despejado y brisa marina sobre el océano Pacífico"
+                  className="w-full h-full object-cover"
+                />
+
+                <span className="absolute bottom-3 left-3 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface border border-light-outline">
+                  <span className="material-symbols-outlined text-body-md text-light-secondary" aria-hidden="true">
+                    wb_sunny
+                  </span>
+                  <span className="font-label text-label-sm">
+                    19 °C · Viento 12 kt
+                  </span>
+                </span>
+
+              </div>
+
+              <div className="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+
+                <div className="flex flex-col gap-gutter-xs">
+
+                  <div className="flex items-center gap-gutter-xs text-light-secondary">
+                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                      air
+                    </span>
+
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      Clima y Vientos Costeros
+                    </h3>
+                  </div>
+
+                  <p className="font-body text-body-md text-light-on-surface-muted text-pretty">
+                    Revisa la dirección del viento, presión atmosférica y visibilidad marítima por horas para Chimbote y Ancash.
+                  </p>
+
+                </div>
+
+               <Link
+                to="/clima"
+                className="inline-flex items-center gap-gutter-xs text-light-secondary hover:underline"
+              >
+                <span className="font-label text-label-lg">
+                  Ver pronóstico
+                </span>
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  chevron_right
+                </span>
+              </Link>
+
+              </div>
+            </article>
+
+            {/* Card 3: Temporada de Pesca */}
+            <article className="h-full bg-light-surface-container border border-light-outline-variant rounded-md overflow-hidden shadow-sm flex flex-col">
+
+              <div className="relative h-48 w-full shrink-0">
+
+                  <img
+                  src={temporadaPesca}
+                  alt="Temporada de pesca"
+                  className="w-full h-full object-cover"
+                />
+
+                <span className="absolute bottom-3 left-3 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-status-partial-bg text-on-status-partial-bg border border-status-partial">
+                  <span className="w-2 h-2 rounded-full bg-status-partial shrink-0" aria-hidden="true"></span>
+                  <span className="font-label text-label-sm">
+                    Veda parcial · Revisar zona
+                  </span>
+                </span>
+
+              </div>
+
+              <div className="p-gutter-lg flex-1 flex flex-col justify-between gap-gutter-md">
+
+                <div className="flex flex-col gap-gutter-xs">
+
+                  <div className="flex items-center gap-gutter-xs text-light-secondary">
+                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                      phishing
+                    </span>
+
+                    <h3 className="font-title text-title-lg text-light-on-surface">
+                      Temporada y Pesca
+                    </h3>
+                  </div>
+
+                  <p className="font-body text-body-md text-light-on-surface-muted text-pretty">
+                    Sigue el estado de las vedas, cuotas de anchoveta y resoluciones oficiales publicadas por IMARPE y PRODUCE.
+                  </p>
+
+                </div>
 
                 
-        <div className="group relative inline-flex items-center">
-        <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-600 opacity-75 blur-md group-hover:opacity-100 transition duration-300 group-hover:scale-105"></div>
+                 <Link
+                to="/temporada"
+                className="inline-flex items-center gap-gutter-xs text-light-secondary hover:underline"
+              >
+                <span className="font-label text-label-lg">
+                  Ver Teporada
+                </span>
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  chevron_right
+                </span>
+              </Link>   
+                  
+           
 
-        <Link
-            to="/inicio"
-            className="relative px-8 py-4 rounded-full bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-blue-500 text-white text-base font-bold shadow-2xl flex items-center gap-3.5 border border-sky-300/40 transform active:scale-95 transition-all"
-        >
-            <span>Ingresar a la Plataforma</span>
+              </div>
+            </article>
 
-            <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center text-xs group-hover:translate-x-1 transition-transform">
-            <i className="fa-solid fa-arrow-up text-white"></i>
-            </div>
-        </Link>
-        </div>
-          <div className="mt-8 flex flex-col items-center text-slate-400 text-xs gap-2">
-            <span className="tracking-wider uppercase text-[10px] text-slate-400/80 font-medium">
-              Toca o haz clic para deslizar hacia arriba
-            </span>
-            <div className="w-5 h-8 border-2 border-slate-500/50 rounded-full flex justify-center p-1">
-              <div className="w-1 h-2 bg-cyan-400 rounded-full animate-bounce"></div>
-            </div>
           </div>
-        </div>
+        </section>
 
-        {/* Tarjetas de datos rápidos */}
-        <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-2">
-          <div className="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-center gap-4 hover:border-cyan-400/40 transition-colors">
-            <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 text-lg">
-              <i className="fa-solid fa-water"></i>
-            </div>
-            <div>
-              <span className="text-[11px] text-slate-400 uppercase font-semibold tracking-wider block">Oleaje Bahía El Ferrol</span>
-              <span className="text-sm font-bold text-white flex items-center gap-2">
-                0.8 m · Normal
-                <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded font-mono">Favorable</span>
-              </span>
-            </div>
-          </div>
+      </main>
 
-          <div className="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-center gap-4 hover:border-cyan-400/40 transition-colors">
-            <div className="w-11 h-11 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 text-lg">
-              <i className="fa-solid fa-fish"></i>
-            </div>
-            <div>
-              <span className="text-[11px] text-slate-400 uppercase font-semibold tracking-wider block">Temporada de Pesca</span>
-              <span className="text-sm font-bold text-emerald-400 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Faena de Anchoveta Abierta
-              </span>
-            </div>
-          </div>
+      <Footer />
 
-          <div className="bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-center gap-4 hover:border-cyan-400/40 transition-colors">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-lg">
-              <i className="fa-solid fa-shield-halved"></i>
-            </div>
-            <div>
-              <span className="text-[11px] text-slate-400 uppercase font-semibold tracking-wider block">Avisos a Capitanía</span>
-              <span className="text-sm font-bold text-white">Puerto abierto a navegación menor</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer sutil */}
-        <div className="text-[11px] text-slate-500 text-center relative z-10 pt-2">
-          © 2026 MarViva Chimbote · Desarrollado para la comunidad pesquera artesanal e industrial de la costa ancashina.
-        </div>
-      </section>
     </div>
   );
 }
+
+export default App;

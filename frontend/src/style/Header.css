@@ -162,3 +162,27 @@
     display: flex;
   }
 }
+
+/* Emojis de navegación */
+.header-nav-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Letras del menú */
+.header-nav-text {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+
+/* Alineación de los elementos */
+.header-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}

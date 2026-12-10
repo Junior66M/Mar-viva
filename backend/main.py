@@ -596,7 +596,7 @@ async def obtener_estado_puertos():
     datos_frescos = await consultar_dicapi()
     datos_finales = datos_frescos if datos_frescos else DATOS_BASE_PUERTOS
 
-    hora_actual = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    hora_actual = datetime.now(TZ_PERU).strftime("%d/%m/%Y %H:%M:%S")
     puertos_cache["data"] = datos_finales
     puertos_cache["ultima_actualizacion"] = hora_actual
     puertos_cache["timestamp"] = ahora
@@ -627,7 +627,7 @@ async def obtener_temporada_pesca():
         return cached
 
     normas_vivo, modo = await consultar_produce_vedas()
-    hora_actual = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    hora_actual = datetime.now(TZ_PERU).strftime("%d/%m/%Y %H:%M:%S")
 
     payload = {
         "fuente": "PRODUCE / IMARPE (gob.pe)",

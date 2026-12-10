@@ -11,4 +11,8 @@ dist/
 
 # Secretos
 .env
-*.env
+*.envvenv/  
+node_modules/  
+frontend/node_modules/  
+__pycache__/  
+.env 

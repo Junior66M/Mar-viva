@@ -1,9 +1,14 @@
+import re
+import time
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
+
+import httpx
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from bs4 import BeautifulSoup
-import httpx
-import time
-from datetime import datetime
+from pydantic import BaseModel
 
 app = FastAPI()
 
@@ -20,7 +25,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-API_KEY = "41072735286524400f50090e7b529f02"
+TZ_PERU = timezone(timedelta(hours=-5))
 
 CIUDADES_PERU = {
     "chimbote": {"lat": -9.0853, "lon": -78.5783},
@@ -32,6 +37,44 @@ CIUDADES_PERU = {
     "piura": {"lat": -5.1945, "lon": -80.6328},
     "tumbes": {"lat": -3.5670, "lon": -80.4515},
     "ica": {"lat": -14.0678, "lon": -75.7286},
+}
+
+# Ciudad -> palabras con las que se busca su puerto/capitanía en los datos de DICAPI
+ALIAS_CIUDAD_PUERTO = {
+    "chimbote": ["chimbote"],
+    "nuevo-chimbote": ["chimbote"],
+    "coishco": ["coishco"],
+    "lima": ["callao"],
+    "trujillo": ["salaverry"],
+    "chiclayo": ["pimentel"],
+    "piura": ["paita"],
+    "tumbes": ["zorritos"],
+    "ica": ["pisco"],
+}
+
+WMO_DESCRIPCION_ES = {
+    0: ("cielo despejado", "01d"),
+    1: ("mayormente despejado", "02d"),
+    2: ("parcialmente nublado", "03d"),
+    3: ("nublado", "04d"),
+    45: ("neblina", "50d"),
+    48: ("neblina densa", "50d"),
+    51: ("llovizna ligera", "09d"),
+    53: ("llovizna moderada", "09d"),
+    55: ("llovizna intensa", "09d"),
+    56: ("llovizna helada ligera", "09d"),
+    57: ("llovizna helada intensa", "09d"),
+    61: ("lluvia ligera", "10d"),
+    63: ("lluvia moderada", "10d"),
+    65: ("lluvia fuerte", "10d"),
+    66: ("lluvia helada ligera", "10d"),
+    67: ("lluvia helada fuerte", "10d"),
+    80: ("chubascos ligeros", "09d"),
+    81: ("chubascos moderados", "09d"),
+    82: ("chubascos violentos", "09d"),
+    95: ("tormenta eléctrica", "11d"),
+    96: ("tormenta con granizo", "11d"),
+    99: ("tormenta fuerte con granizo", "11d"),
 }
 
 # ==========================================
@@ -237,6 +280,27 @@ DETALLE_FLOTAS_BASE = [
 ]
 
 
+def _flotas_del_mes(mes: int) -> list[dict]:
+    """Ajusta el estado de las especies con veda estacional según el mes actual."""
+    flotas = [dict(f) for f in DETALLE_FLOTAS_BASE]
+    for f in flotas:
+        if f["id"] == "perico":
+            if 5 <= mes <= 9:
+                f["estado"] = "VEDA"
+                f["cuota"] = "Veda reproductiva habitual 1 May – 30 Sep"
+            else:
+                f["estado"] = "ABIERTA"
+                f["cuota"] = "Talla mínima vigente (veda habitual 1 May – 30 Sep)"
+        elif f["id"] == "bonito":
+            if mes == 11:
+                f["estado"] = "VEDA"
+                f["cuota"] = "Veda reproductiva estacional habitual en noviembre"
+            else:
+                f["estado"] = "ABIERTA"
+                f["cuota"] = "Talla mínima vigente (veda habitual en noviembre)"
+    return flotas
+
+
 def _clasificar_norma_produce(titulo: str) -> dict:
     t_lower = titulo.lower()
     estado = "NORMATIVA"
@@ -304,6 +368,106 @@ async def consultar_produce_vedas() -> tuple[list[dict], str]:
 
 
 # ==========================================
+# UTILIDADES DE TEXTO PARA EL BOT
+# ==========================================
+class BotConsulta(BaseModel):
+    mensaje: str
+    ciudad: str | None = None
+
+
+def _normalizar(t: str) -> str:
+    """Minúsculas y sin tildes ni ñ: 'Pronóstico' -> 'pronostico', 'mañana' -> 'manana'."""
+    t = unicodedata.normalize("NFD", (t or "").lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+# Abreviaturas y escritura "de chat" -> palabra correcta
+ABREVIATURAS = {
+    "mnn": "manana", "mnana": "manana", "mana": "manana",
+    "temp": "temperatura", "pronost": "pronostico", "prono": "pronostico",
+    "pto": "puerto", "ptos": "puertos",
+    "nvo": "nuevo", "q": "que", "xq": "porque",
+}
+
+
+def _tokenizar(texto_n: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", texto_n)
+    return [ABREVIATURAS.get(t, t) for t in tokens]
+
+
+def _coincide(tok: str, palabra: str) -> bool:
+    """Exacta, o aproximada para palabras de 5+ letras con la misma letra inicial.
+    Tolera errores de tipeo como 'pronostco', 'cerrdos', 'chimote'."""
+    if tok == palabra:
+        return True
+    if len(tok) >= 5 and len(palabra) >= 5 and tok[0] == palabra[0]:
+        return SequenceMatcher(None, tok, palabra).ratio() >= 0.82
+    return False
+
+
+def _puntaje(tokens: list[str], palabras: tuple[str, ...]) -> int:
+    return sum(1 for p in palabras if any(_coincide(t, p) for t in tokens))
+
+
+KW_PUERTOS = ("puerto", "puertos", "capitania", "capitanias", "dicapi", "caleta", "caletas",
+              "abierto", "abiertos", "abierta", "abiertas", "cerrado", "cerrados", "cierre",
+              "muelle", "zarpar", "operativo", "operativos")
+KW_PESCA = ("temporada", "veda", "vedas", "pesca", "pescar", "pescado", "peces", "pez",
+            "especie", "especies", "anchoveta", "pota", "perico", "dorado", "bonito",
+            "jurel", "caballa", "produce", "imarpe", "cuota", "capturar")
+KW_PRONOSTICO = ("pronostico", "manana", "horas", "proximos", "siguientes", "semana",
+                 "llover", "lluvia", "despues")
+KW_CLIMA = ("clima", "temperatura", "calor", "frio", "viento", "vientos", "nublado", "sol",
+            "mar", "humedad", "tiempo", "soleado", "neblina")
+
+KW_ABIERTOS = ("abierto", "abiertos", "abierta", "abiertas")
+KW_CERRADOS = ("cerrado", "cerrados", "cerrada", "cerradas", "cierre", "cierres", "cerrar")
+
+# Palabras del bot: nunca se interpretan como nombre de ciudad
+_PALABRAS_BOT = set(KW_PUERTOS + KW_PESCA + KW_PRONOSTICO + KW_CLIMA)
+
+
+def _ciudad_en_texto(texto_n: str) -> tuple[str | None, str | None]:
+    """Devuelve (ciudad, palabra_original_si_se_corrigio).
+
+    1) Busca la ciudad como palabra completa (primero las más largas: 'nuevo chimbote').
+    2) Si no hay, busca la MÁS PARECIDA entre todas las palabras (no la primera), ignorando
+       palabras del bot y exigiendo la misma letra inicial. Así 'clima' nunca se vuelve 'lima'
+       y 'coihsco' / 'chibmte' sí se entienden.
+    """
+    for clave in sorted(CIUDADES_PERU, key=len, reverse=True):
+        nombre = clave.replace("-", " ")
+        if re.search(rf"\b{re.escape(nombre)}\b", texto_n):
+            return clave, None
+
+    candidatas = [c for c in CIUDADES_PERU if "-" not in c]
+    mejor, original, mejor_ratio = None, None, 0.0
+    for tok in re.findall(r"[a-z]+", texto_n):
+        if len(tok) < 4 or tok in _PALABRAS_BOT:
+            continue
+        for c in candidatas:
+            if tok[0] != c[0]:
+                continue
+            r = SequenceMatcher(None, tok, c).ratio()
+            if r >= 0.8 and r > mejor_ratio:
+                mejor, original, mejor_ratio = c, tok, r
+    return mejor, original
+
+
+def _detectar_ciudad(texto_n: str, ciudad_param: str | None) -> tuple[str, str | None]:
+    """Prioridad: ciudad escrita en el mensaje > ciudad seleccionada en la página > Chimbote."""
+    ciudad, corregida_desde = _ciudad_en_texto(texto_n)
+    if ciudad:
+        return ciudad, corregida_desde
+    if ciudad_param:
+        limpia = re.sub(r"\(.*?\)", "", ciudad_param)  # "Chimbote (Centro)" -> "Chimbote"
+        desde_param, _ = _ciudad_en_texto(_normalizar(limpia))
+        if desde_param:
+            return desde_param, None
+    return "chimbote", None
+
+
+# ==========================================
 # ENDPOINTS
 # ==========================================
 @app.get("/api/health")
@@ -313,32 +477,109 @@ def health_check():
 
 @app.get("/api/clima/{ciudad}")
 async def obtener_clima_por_ciudad(ciudad: str):
-    info_ciudad = CIUDADES_PERU.get(ciudad.lower().strip(), CIUDADES_PERU["chimbote"])
+    clave = ciudad.lower().strip()
+    info_ciudad = CIUDADES_PERU.get(clave, CIUDADES_PERU["chimbote"])
     lat = info_ciudad["lat"]
     lon = info_ciudad["lon"]
 
-    url = f"https://api.openweathermap.org/data/2.5/weather?lat={lat}&lon={lon}&units=metric&lang=es&appid={API_KEY}"
+    url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure"
+        "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset"
+        "&wind_speed_unit=ms&timezone=America%2FLima"
+    )
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url)
-        if response.status_code != 200:
-            return {"error": "No se pudo obtener el clima para esta localidad"}
-        return response.json()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(url)
+            if response.status_code != 200:
+                return {"error": "No se pudo obtener el clima para esta localidad"}
+            data = response.json()
+    except Exception:
+        return {"error": "No se pudo obtener el clima para esta localidad"}
+
+    cur = data.get("current", {})
+    daily = data.get("daily", {})
+    code = cur.get("weather_code", 0)
+    desc, icon = WMO_DESCRIPCION_ES.get(code, ("despejado", "01d"))
+
+    temp_max = (daily.get("temperature_2m_max") or [cur.get("temperature_2m")])[0]
+    temp_min = (daily.get("temperature_2m_min") or [cur.get("temperature_2m")])[0]
+
+    return {
+        "name": clave.replace("-", " ").title(),
+        "coord": {"lat": lat, "lon": lon},
+        "weather": [{"id": code, "description": desc, "icon": icon}],
+        "main": {
+            "temp": round(cur.get("temperature_2m", 0), 1),
+            "feels_like": round(cur.get("apparent_temperature", 0), 1),
+            "temp_min": round(temp_min, 1),
+            "temp_max": round(temp_max, 1),
+            "pressure": round(cur.get("surface_pressure", 1013)),
+            "humidity": cur.get("relative_humidity_2m", 0),
+        },
+        "visibility": 10000,
+        "wind": {"speed": round(cur.get("wind_speed_10m", 0), 1)},
+        "sys": {"country": "PE"},
+    }
 
 
 @app.get("/api/pronostico/{ciudad}")
 async def obtener_pronostico_por_ciudad(ciudad: str):
-    info_ciudad = CIUDADES_PERU.get(ciudad.lower().strip(), CIUDADES_PERU["chimbote"])
+    clave = ciudad.lower().strip()
+    info_ciudad = CIUDADES_PERU.get(clave, CIUDADES_PERU["chimbote"])
     lat = info_ciudad["lat"]
     lon = info_ciudad["lon"]
 
-    url = f"https://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&units=metric&lang=es&appid={API_KEY}"
+    url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"
+        "&wind_speed_unit=ms&forecast_days=3&timezone=America%2FLima"
+    )
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url)
-        if response.status_code != 200:
-            return {"error": "No se pudo obtener el pronóstico"}
-        return response.json()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(url)
+            if response.status_code != 200:
+                return {"error": "No se pudo obtener el pronóstico"}
+            data = response.json()
+    except Exception:
+        return {"error": "No se pudo obtener el pronóstico"}
+
+    hourly = data.get("hourly", {})
+    times = hourly.get("time", [])
+    temps = hourly.get("temperature_2m", [])
+    feels = hourly.get("apparent_temperature", [])
+    hums = hourly.get("relative_humidity_2m", [])
+    codes = hourly.get("weather_code", [])
+    winds = hourly.get("wind_speed_10m", [])
+
+    # Open-Meteo devuelve hora de Lima; comparamos con la hora de Lima (no la del servidor)
+    ahora_str = datetime.now(TZ_PERU).strftime("%Y-%m-%dT%H:00")
+    lista_pronostico = []
+
+    for i, t_str in enumerate(times):
+        if t_str < ahora_str:
+            continue
+        code = codes[i] if i < len(codes) else 0
+        desc, icon = WMO_DESCRIPCION_ES.get(code, ("despejado", "01d"))
+        lista_pronostico.append({
+            "dt_txt": t_str.replace("T", " ") + ":00",
+            "main": {
+                "temp": round(temps[i], 1),
+                "feels_like": round(feels[i], 1),
+                "humidity": hums[i],
+            },
+            "weather": [{"id": code, "description": desc, "icon": icon}],
+            "wind": {"speed": round(winds[i], 1)},
+        })
+        if len(lista_pronostico) >= 48:
+            break
+
+    return {
+        "city": {"name": clave.replace("-", " ").title(), "country": "PE"},
+        "list": lista_pronostico,
+    }
 
 
 @app.get("/api/puertos")
@@ -370,7 +611,7 @@ async def obtener_estado_puertos():
 @app.get("/api/temporada-pesca")
 async def obtener_temporada_pesca():
     ahora = time.time()
-    mes_actual = datetime.now().month
+    mes_actual = datetime.now(TZ_PERU).month
     ref_mes = CICLO_REFERENCIAL_MES.get(mes_actual, CICLO_REFERENCIAL_MES[11])
 
     seccion_referencial = {
@@ -394,7 +635,7 @@ async def obtener_temporada_pesca():
         "modo": modo,
         "seccion_referencial": seccion_referencial,
         "seccion_tiempo_real": {
-            "estado_por_flota": DETALLE_FLOTAS_BASE,
+            "estado_por_flota": _flotas_del_mes(mes_actual),
             "ultimas_normas_produce": normas_vivo,
         },
     }
@@ -402,3 +643,307 @@ async def obtener_temporada_pesca():
     temporada_cache["data"] = payload
     temporada_cache["timestamp"] = ahora
     return payload
+
+
+# ==========================================
+# RESPUESTAS DEL BOT (todas salen de los datos de tu página)
+# ==========================================
+ESPECIES_ALIAS = {
+    "anchoveta": ["anchoveta", "anchovetas"],
+    "pota": ["pota", "calamar"],
+    "perico": ["perico", "dorado"],
+    "bonito": ["bonito"],
+    "jurel": ["jurel"],
+    "caballa": ["caballa"],
+}
+ESPECIES_IDS = {
+    "anchoveta": ["anchoveta-ind", "anchoveta-chd"],
+    "pota": ["pota"],
+    "perico": ["perico"],
+    "bonito": ["bonito"],
+    "jurel": ["jurel-caballa"],
+    "caballa": ["jurel-caballa"],
+}
+
+
+def _recortar(texto: str, n: int) -> str:
+    return texto if len(texto) <= n else texto[: n - 3] + "..."
+
+
+async def _resp_pesca(tokens: list[str]) -> dict:
+    temp = await obtener_temporada_pesca()
+    ref = temp["seccion_referencial"]
+    flotas = temp["seccion_tiempo_real"]["estado_por_flota"]
+    normas = temp["seccion_tiempo_real"]["ultimas_normas_produce"]
+    mes = ref["mes_nombre"]
+
+    # ¿Preguntó por una especie concreta? (ej. "¿puedo pescar perico?")
+    mencionadas = [
+        esp for esp, alias in ESPECIES_ALIAS.items()
+        if any(_coincide(t, a) for t in tokens for a in alias)
+    ]
+
+    if mencionadas:
+        ids, vistos = [], set()
+        for esp in mencionadas:
+            for i in ESPECIES_IDS[esp]:
+                if i not in vistos:
+                    vistos.add(i)
+                    ids.append(i)
+        elegidas = [f for f in flotas if f["id"] in ids]
+        lineas = [f"Estado en {mes} según PRODUCE/IMARPE:"]
+        for f in elegidas:
+            lineas.append(f"• {f['especie']} ({f['flota']}): {f['estado']}. {f['cuota']}.")
+        for esp in mencionadas:
+            norma = next((n for n in normas if esp in _normalizar(n["titulo"])), None)
+            if norma:
+                lineas.append(f"Última norma en PRODUCE: {_recortar(norma['titulo'], 140)}")
+                break
+        return {"tipo": "pesca", "respuesta": "\n".join(lineas), "datos": elegidas}
+
+    # ¿Preguntó por vedas?
+    if any(_coincide(t, "veda") or _coincide(t, "vedas") for t in tokens):
+        en_veda = [f for f in flotas if f["estado"] == "VEDA"]
+        lineas = []
+        if en_veda:
+            lineas.append(f"Especies en veda en {mes}:")
+            lineas += [f"• {f['especie']}: {f['cuota']}" for f in en_veda]
+        else:
+            lineas.append(f"En {mes} no hay especies en veda registradas en la página.")
+        normas_veda = [n for n in normas if n["estado"] == "VEDA / CIERRE"][:3]
+        if normas_veda:
+            lineas.append("Últimas normas de PRODUCE:")
+            lineas += [f"• {_recortar(n['titulo'], 120)}" for n in normas_veda]
+        return {"tipo": "pesca", "respuesta": "\n".join(lineas), "datos": en_veda}
+
+    # Pregunta general: "¿qué peces puedo pescar ahora?"
+    abiertas = [f for f in flotas if f["estado"] == "ABIERTA"]
+    normativa = [f for f in flotas if f["estado"] not in ("ABIERTA", "VEDA")]
+    en_veda = [f for f in flotas if f["estado"] == "VEDA"]
+
+    lineas = [f"En {mes} (PRODUCE/IMARPE) esto es lo que hay:"]
+    if abiertas:
+        lineas.append("✅ Puedes pescar:")
+        lineas += [f"• {f['especie']} – {f['flota']}" for f in abiertas]
+    if normativa:
+        lineas.append("⚠️ Sujetas a cuota/normativa:")
+        lineas += [f"• {f['especie']} – {f['flota']}" for f in normativa]
+    if en_veda:
+        lineas.append("⛔ En veda:")
+        lineas += [f"• {f['especie']}" for f in en_veda]
+    lineas.append(ref["nota"])
+    return {"tipo": "pesca", "respuesta": "\n".join(lineas), "datos": flotas}
+
+
+STOP_NOMBRE_PUERTO = {"puerto", "caleta", "terminal", "portuario", "general", "muelle",
+                      "lacustre", "fluvial", "san", "juan", "martin", "del", "los", "las"}
+
+
+def _tokens_puerto(p: dict) -> set[str]:
+    t = _normalizar(f"{p.get('nombre', '')} {p.get('capitania', '')}")
+    return {w for w in re.findall(r"[a-z]+", t) if len(w) >= 3 and w not in STOP_NOMBRE_PUERTO}
+
+
+def _buscar_puertos_por_lugar(lista: list[dict], tokens: list[str], texto_n: str):
+    """Devuelve (puertos, etiqueta) si el usuario mencionó una ciudad o puerto concreto."""
+    ciudad, _ = _ciudad_en_texto(texto_n)
+    if ciudad:
+        terminos = ALIAS_CIUDAD_PUERTO.get(ciudad, [ciudad])
+        res = [p for p in lista if any(t in _tokens_puerto(p) for t in terminos)]
+        if res:
+            return res, ciudad.replace("-", " ").title()
+
+    encontrados = []
+    for p in lista:
+        tp = _tokens_puerto(p)
+        if any(len(t) >= 3 and t not in _PALABRAS_BOT and any(_coincide(t, w) for w in tp) for t in tokens):
+            encontrados.append(p)
+    if encontrados:
+        return encontrados, None
+    return [], None
+
+
+async def _resp_puertos(tokens: list[str], texto_n: str) -> dict:
+    data = await obtener_estado_puertos()
+    lista = data["puertos"]
+    actualizado = data["ultima_actualizacion"]
+
+    zona = None
+    if "norte" in tokens:
+        zona = "Norte"
+    elif "sur" in tokens:
+        zona = "Sur"
+    elif "centro" in tokens:
+        zona = "Centro"
+    elif "oriente" in tokens:
+        zona = "Oriente"
+
+    quiere_abiertos = any(_coincide(t, k) for t in tokens for k in KW_ABIERTOS)
+    quiere_cerrados = any(_coincide(t, k) for t in tokens for k in KW_CERRADOS)
+
+    def es_abierto(p):
+        return "abierto" in _normalizar(p.get("estado", ""))
+
+    # Puerto o ciudad concreta
+    lugar, etiqueta = _buscar_puertos_por_lugar(lista, tokens, texto_n)
+    if lugar:
+        if quiere_abiertos:
+            lugar = [p for p in lugar if es_abierto(p)] or lugar
+        elif quiere_cerrados:
+            lugar = [p for p in lugar if not es_abierto(p)] or lugar
+        titulo = f" en {etiqueta}" if etiqueta else ""
+        lineas = [f"Estado de puertos{titulo} (DICAPI, act. {actualizado}):"]
+        lineas += [f"• {p['nombre']}: {p['estado']} ({p['nivel']})" for p in lugar[:10]]
+        if len(lugar) > 10:
+            lineas.append(f"... y {len(lugar) - 10} más.")
+        return {"tipo": "puertos", "respuesta": "\n".join(lineas), "datos": lugar[:10]}
+
+    # Consulta general (todo el litoral o una zona)
+    if zona in ("Norte", "Centro", "Sur"):
+        base = [p for p in lista if p.get("zona") == zona]
+    elif zona:
+        base = [p for p in lista if zona in p.get("zona", "")]
+    else:
+        base = lista
+    ambito = f" zona {zona}" if zona else ""
+    abiertos = [p for p in base if es_abierto(p)]
+    restringidos = [p for p in base if not es_abierto(p)]
+
+    def agrupar(puertos):
+        por_zona: dict[str, list[str]] = {}
+        for p in puertos:
+            por_zona.setdefault(p.get("zona", "Otros"), []).append(p["nombre"])
+        return [f"• {z}: " + ", ".join(nombres) for z, nombres in por_zona.items()]
+
+    if quiere_abiertos and not quiere_cerrados:
+        lineas = [f"Puertos abiertos{ambito} ({len(abiertos)} de {len(base)}, DICAPI act. {actualizado}):"]
+        lineas += agrupar(abiertos) if abiertos else ["• No hay puertos abiertos registrados."]
+        datos = abiertos
+    elif quiere_cerrados:
+        lineas = [f"Puertos con restricciones{ambito} ({len(restringidos)} de {len(base)}, DICAPI act. {actualizado}):"]
+        if restringidos:
+            lineas += [f"• {p['nombre']}: {p['estado']} ({p['nivel']})" for p in restringidos]
+        else:
+            lineas.append("• Todos los puertos están abiertos.")
+        datos = restringidos
+    else:
+        lineas = [f"Resumen de puertos{ambito} (DICAPI act. {actualizado}): "
+                  f"{len(abiertos)} abiertos y {len(restringidos)} con restricción."]
+        if restringidos:
+            lineas.append("Con restricción:")
+            lineas += [f"• {p['nombre']}: {p['estado']} ({p['nivel']})" for p in restringidos]
+        lineas.append("Pídeme 'puertos abiertos' para ver cuáles están operativos.")
+        datos = restringidos
+
+    return {"tipo": "puertos", "respuesta": "\n".join(lineas), "datos": datos}
+
+
+def _linea_pronostico(item: dict) -> str:
+    txt = str(item.get("dt_txt", ""))[:16]
+    try:
+        txt = datetime.strptime(txt, "%Y-%m-%d %H:%M").strftime("%d/%m %H:%M")
+    except ValueError:
+        pass
+    temp_c = item.get("main", {}).get("temp")
+    desc = (item.get("weather") or [{}])[0].get("description", "")
+    temp_txt = f"{temp_c:.0f}°C" if isinstance(temp_c, (int, float)) else "s/d"
+    return f"• {txt}: {temp_txt}, {desc}"
+
+
+async def _resp_pronostico(ciudad_key: str, ciudad_label: str, tokens: list[str], nota: str) -> dict:
+    pron = await obtener_pronostico_por_ciudad(ciudad_key)
+    lista = pron.get("list") if isinstance(pron, dict) else None
+    if not lista:
+        return {
+            "tipo": "pronostico",
+            "ciudad": ciudad_label,
+            "respuesta": f"No pude obtener el pronóstico para {ciudad_label} en este momento.",
+        }
+
+    etiqueta = ""
+    sel = lista[::3][:4]  # próximas horas, cada 3 h
+    if any(_coincide(t, "manana") for t in tokens):
+        fecha = (datetime.now(TZ_PERU) + timedelta(days=1)).strftime("%Y-%m-%d")
+        manana = [i for i in lista if str(i.get("dt_txt", "")).startswith(fecha)]
+        clave = [i for i in manana if str(i["dt_txt"])[11:13] in ("06", "12", "18")]
+        if clave or manana:
+            sel = clave or manana[:3]
+            etiqueta = " de mañana"
+
+    return {
+        "tipo": "pronostico",
+        "ciudad": ciudad_label,
+        "respuesta": f"Pronóstico{etiqueta} para {ciudad_label}:\n" + "\n".join(_linea_pronostico(i) for i in sel) + nota,
+        "datos": sel,
+    }
+
+
+async def _resp_clima(ciudad_key: str, ciudad_label: str, nota: str) -> dict:
+    clima = await obtener_clima_por_ciudad(ciudad_key)
+    if "error" in clima:
+        return {
+            "tipo": "clima",
+            "ciudad": ciudad_label,
+            "respuesta": f"No pude consultar el clima actual de {ciudad_label}.",
+        }
+    main = clima.get("main", {})
+    desc = (clima.get("weather") or [{}])[0].get("description", "")
+    viento_ms = clima.get("wind", {}).get("speed")
+    viento_txt = f"{viento_ms} m/s ({viento_ms * 3.6:.0f} km/h)" if isinstance(viento_ms, (int, float)) else "s/d"
+    return {
+        "tipo": "clima",
+        "ciudad": ciudad_label,
+        "respuesta": (
+            f"Clima actual en {ciudad_label}: {main.get('temp')}°C (sensación {main.get('feels_like')}°C), "
+            f"{desc}, humedad {main.get('humidity')}% y viento {viento_txt}.{nota}"
+        ),
+        "datos": clima,
+    }
+
+
+@app.post("/api/bot")
+async def responder_bot(payload: BotConsulta):
+    texto_n = _normalizar(payload.mensaje.strip())
+    tokens = _tokenizar(texto_n)
+
+    ciudad_key, corregida_desde = _detectar_ciudad(texto_n, payload.ciudad)
+    ciudad_label = ciudad_key.replace("-", " ").title()
+    nota = f" (Entendí '{corregida_desde}' como {ciudad_label})" if corregida_desde else ""
+
+    s_puertos = _puntaje(tokens, KW_PUERTOS)
+    s_pesca = _puntaje(tokens, KW_PESCA)
+    s_pron = _puntaje(tokens, KW_PRONOSTICO)
+    s_clima = _puntaje(tokens, KW_CLIMA)
+
+    # Pregunta mixta: "¿qué peces puedo pescar y qué puertos están abiertos?"
+    if s_puertos and s_pesca:
+        r_pesca = await _resp_pesca(tokens)
+        r_puertos = await _resp_puertos(tokens, texto_n)
+        return {
+            "tipo": "pesca+puertos",
+            "respuesta": r_pesca["respuesta"] + "\n\n" + r_puertos["respuesta"],
+            "datos": {"pesca": r_pesca["datos"], "puertos": r_puertos["datos"]},
+        }
+
+    if s_puertos:
+        return await _resp_puertos(tokens, texto_n)
+
+    if s_pesca:
+        return await _resp_pesca(tokens)
+
+    if s_pron:
+        return await _resp_pronostico(ciudad_key, ciudad_label, tokens, nota)
+
+    if s_clima:
+        return await _resp_clima(ciudad_key, ciudad_label, nota)
+
+    return {
+        "tipo": "ayuda",
+        "respuesta": (
+            "Puedo ayudarte con:\n"
+            "• Clima actual: 'clima en Coishco'\n"
+            "• Pronóstico: 'pronóstico de mañana en Chimbote'\n"
+            "• Puertos (DICAPI): 'puertos abiertos', 'puertos en Chimbote', 'puertos cerrados'\n"
+            "• Pesca (PRODUCE): '¿qué peces puedo pescar ahora?', '¿puedo pescar perico?', '¿qué está en veda?'"
+        ),
+    }

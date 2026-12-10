@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Layout from "../components/Layout";
+const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 const ZONAS_CLIMA = ["Todas las zonas", "Centro", "Norte", "Sur"];
 
@@ -23,7 +24,6 @@ export default function Clima() {
   const [zonaActiva, setZonaActiva] = useState('Centro');
   const [busqueda, setBusqueda] = useState('');
 
-  // Filtra las ciudades disponibles según la zona y el texto buscado
   const ciudadesFiltradas = useMemo(() => {
     return CIUDADES_DISPONIBLES.filter((c) => {
       const coincideZona =
@@ -35,7 +35,6 @@ export default function Clima() {
     });
   }, [zonaActiva, busqueda]);
 
-  // Al cambiar de zona, selecciona automáticamente la primera ciudad disponible en esa zona
   const handleCambiarZona = (nuevaZona) => {
     setZonaActiva(nuevaZona);
     setBusqueda('');
@@ -54,8 +53,8 @@ export default function Clima() {
       setCargando(true);
       try {
         const [resClima, resPronostico] = await Promise.all([
-          fetch(`http://localhost:8000/api/clima/${ciudadSeleccionada}`),
-          fetch(`http://localhost:8000/api/pronostico/${ciudadSeleccionada}`)
+         fetch(`${API_URL}/api/clima/${ciudadSeleccionada}`),
+        fetch(`${API_URL}/api/pronostico/${ciudadSeleccionada}`)
         ]);
 
         if (!resClima.ok || !resPronostico.ok) {
@@ -65,8 +64,13 @@ export default function Clima() {
         const dataClima = await resClima.json();
         const dataPronostico = await resPronostico.json();
 
-        setClima(dataClima);
-        setPronostico(dataPronostico.list || []);
+        if (!dataClima || dataClima.error || !dataClima.main) {
+          setClima(null);
+        } else {
+          setClima(dataClima);
+        }
+
+        setPronostico(Array.isArray(dataPronostico?.list) ? dataPronostico.list : []);
       } catch (error) {
         console.error('Error conectando con la API:', error);
         setClima(null);
@@ -79,9 +83,9 @@ export default function Clima() {
     cargarDatosMeteorologicos();
   }, [ciudadSeleccionada]);
 
-  // clima fondo
   const obtenerFondoClima = () => {
-    if (!clima || !clima.weather || !clima.weather[0]) {
+    const primerClima = clima?.weather?.[0];
+    if (!primerClima) {
       return {
         url: "https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?q=80&w=1920&auto=format&fit=crop",
         overlay: "linear-gradient(rgba(180, 83, 9, 0.45), rgba(30, 41, 59, 0.80))",
@@ -89,8 +93,8 @@ export default function Clima() {
       };
     }
 
-    const estadoClima = clima.weather[0].main.toLowerCase();
-    const descripcion = clima.weather[0].description.toLowerCase();
+    const estadoClima = String(primerClima.main || "").toLowerCase();
+    const descripcion = String(primerClima.description || "").toLowerCase();
 
     if (estadoClima.includes('rain') || estadoClima.includes('drizzle') || descripcion.includes('lluvia')) {
       return {
@@ -176,7 +180,6 @@ export default function Clima() {
               </div>
             </div>
 
-            {/* Filtro por Zonas, Selector de Localidad y Buscador (Estilo Estado del Mar) */}
             <div className="mt-6 pt-4 border-t border-white/20 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-white/80 uppercase mr-1">
@@ -281,17 +284,19 @@ export default function Clima() {
             ) : (
               <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
                 {pronostico.slice(0, 8).map((item, index) => {
-                  const horaTexto = item.dt_txt.split(' ')[1].substring(0, 5);
+                  const horaTexto = item?.dt_txt?.split(' ')?.[1]?.substring(0, 5) || "--:--";
+                  const icono = item?.weather?.[0]?.icon || "01d";
+                  const descItem = item?.weather?.[0]?.description || "";
                   return (
                     <div key={index} className="bg-white/80 border border-slate-200 rounded-xl p-3 min-w-[90px] flex flex-col items-center justify-center text-center shadow-sm">
                       <span className="text-xs font-semibold text-slate-500">{horaTexto}</span>
                       <img 
-                        src={`https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`} 
+                        src={`https://openweathermap.org/img/wn/${icono}@2x.png`} 
                         alt="icono clima" 
                         className="w-12 h-12 my-1"
                       />
-                      <span className="text-sm font-extrabold text-slate-800">{Math.round(item.main.temp)}°C</span>
-                      <span className="text-[10px] text-slate-500 capitalize mt-1 truncate max-w-[80px]">{item.weather[0].description}</span>
+                      <span className="text-sm font-extrabold text-slate-800">{obtenerTemp(item?.main?.temp)}</span>
+                      <span className="text-[10px] text-slate-500 capitalize mt-1 truncate max-w-[80px]">{descItem}</span>
                     </div>
                   );
                 })}
@@ -336,7 +341,7 @@ export default function Clima() {
               <div>
                 <h3 className="font-bold text-base text-slate-800 mb-2 border-b pb-2">Fuente de Datos</h3>
                 <p className="text-xl text-slate-600 mt-6 leading-relaxed">
-                  OpenWeatherMap.org
+                  Open-Meteo
                 </p>
               </div>
             </div>
